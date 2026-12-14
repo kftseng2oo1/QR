@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>掃碼通 QR Scanner</title>
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="掃碼通">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script src="lib/jsQR.js"></script>
+<script src="lib/qrcode.js"></script>
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--line:#334155;--fg:#f1f5f9;--mut:#94a3b8;--acc:#22c55e;--acc2:#38bdf8;--warn:#f59e0b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",sans-serif;overscroll-behavior:none}
+body{display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px}
+header h1{font-size:19px;margin:0;font-weight:700;letter-spacing:.5px}
+header h1 span{color:var(--acc)}
+.iconbtn{background:var(--card);border:1px solid var(--line);color:var(--fg);border-radius:12px;padding:8px 12px;font-size:15px}
+main{flex:1;display:flex;flex-direction:column;min-height:0}
+.tab{display:none;flex:1;flex-direction:column;min-height:0}
+.tab.on{display:flex}
+/* scanner */
+.stage{position:relative;flex:1;margin:0 12px;border-radius:22px;overflow:hidden;background:#000;min-height:300px}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.frame{position:absolute;left:50%;top:50%;width:68vmin;height:68vmin;max-width:300px;max-height:300px;transform:translate(-50%,-50%);border-radius:18px;box-shadow:0 0 0 9999px rgba(0,0,0,.45)}
+.frame i{position:absolute;width:34px;height:34px;border:4px solid var(--acc)}
+.frame i:nth-child(1){left:-2px;top:-2px;border-right:0;border-bottom:0;border-radius:16px 0 0 0}
+.frame i:nth-child(2){right:-2px;top:-2px;border-left:0;border-bottom:0;border-radius:0 16px 0 0}
+.frame i:nth-child(3){left:-2px;bottom:-2px;border-right:0;border-top:0;border-radius:0 0 0 16px}
+.frame i:nth-child(4){right:-2px;bottom:-2px;border-left:0;border-top:0;border-radius:0 0 16px 0}
+.laser{position:absolute;left:8%;right:8%;height:2px;background:linear-gradient(90deg,transparent,var(--acc),transparent);animation:sweep 2.2s ease-in-out infinite}
+@keyframes sweep{0%,100%{top:8%}50%{top:90%}}
+.hint{position:absolute;left:0;right:0;bottom:18px;text-align:center;font-size:15px;color:#e2e8f0;text-shadow:0 1px 3px #000}
+.overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:#000c}
+.overlay p{margin:0;color:var(--mut);line-height:1.6}
+.big{background:var(--acc);color:#052e16;border:0;border-radius:16px;padding:14px 28px;font-size:18px;font-weight:700}
+.tools{display:flex;gap:10px;padding:12px;justify-content:center;flex-wrap:wrap}
+.tools button,.tools label{flex:1;min-width:96px;background:var(--card);border:1px solid var(--line);color:var(--fg);border-radius:14px;padding:12px 8px;font-size:15px;text-align:center}
+.tools button.on{border-color:var(--warn);color:var(--warn)}
+.zoom{display:none;align-items:center;gap:10px;padding:0 20px 4px;color:var(--mut);font-size:14px}
+.zoom input{flex:1;accent-color:var(--acc)}
+/* sheet */
+.sheet{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-radius:22px 22px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .28s ease;z-index:20;max-height:80vh;overflow:auto;box-shadow:0 -10px 30px #0008}
+.sheet.show{transform:none}
+.badge{display:inline-block;background:#0ea5e933;color:var(--acc2);border-radius:8px;padding:3px 10px;font-size:13px;font-weight:600}
+.content{margin:12px 0;padding:14px;background:var(--bg);border-radius:14px;word-break:break-all;white-space:pre-wrap;font-size:17px;line-height:1.55;max-height:34vh;overflow:auto;-webkit-user-select:text;user-select:text}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:16px}
+.kv b{color:var(--mut);font-weight:500}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.actions button,.actions a{display:block;text-align:center;text-decoration:none;background:var(--line);color:var(--fg);border:0;border-radius:14px;padding:14px 8px;font-size:16px;font-weight:600}
+.actions .pri{background:var(--acc);color:#052e16;grid-column:1/-1}
+.warn{color:var(--warn);font-size:13px;margin-top:6px}
+/* history */
+.hist{flex:1;overflow:auto;padding:0 12px 12px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.item .t{font-size:12px;color:var(--mut);display:flex;justify-content:space-between}
+.item .v{margin-top:6px;word-break:break-all;font-size:15px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.empty{text-align:center;color:var(--mut);margin-top:60px}
+nav{display:flex;border-top:1px solid var(--line);background:var(--bg)}
+nav button{flex:1;background:none;border:0;color:var(--mut);padding:10px 0 8px;font-size:13px}
+nav button div{font-size:22px}
+nav button.on{color:var(--acc)}
+.toast{position:fixed;left:50%;top:calc(20px + env(safe-area-inset-top));transform:translate(-50%,-120px);background:#334155;padding:10px 18px;border-radius:12px;transition:.25s;z-index:30;font-size:15px}
+.toast.show{transform:translate(-50%,0)}
+#cv,#gcv{display:none}
+/* generator */
+.gen{flex:1;overflow:auto;padding:0 14px 16px}
+.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px;gap:4px;margin-bottom:12px}
+.seg button{flex:1;background:none;border:0;color:var(--mut);border-radius:10px;padding:9px 0;font-size:15px}
+.seg button.on{background:var(--line);color:var(--fg);font-weight:600}
+.field{margin-bottom:10px}
+.field label{display:block;font-size:13px;color:var(--mut);margin-bottom:5px}
+.field input,.field textarea,.field select{width:100%;background:var(--card);border:1px solid var(--line);color:var(--fg);border-radius:12px;padding:12px;font-size:16px;font-family:inherit}
+.field textarea{min-height:90px;resize:vertical}
+.row{display:flex;gap:10px}.row .field{flex:1}
+.qrbox{background:var(--card);border-radius:18px;padding:16px;text-align:center;margin:6px 0 12px}
+.qrbox img{width:min(72vw,280px);height:auto;border-radius:10px;background:#fff;display:block;margin:0 auto}
+.qrbox .cap{color:var(--mut);font-size:13px;margin-top:8px}
+.qrbox .ph{color:var(--mut);padding:50px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1><img src="icons/icon.svg" alt="" style="width:26px;height:26px;vertical-align:-6px;margin-right:8px">掃碼<span>通</span></h1>
+  <button class="iconbtn" id="switchCam" title="切換鏡頭">🔄 鏡頭</button>
+</header>
+
+<main>
+  <section class="tab on" id="tabScan">
+    <div class="stage" id="stage">
+      <video id="video" playsinline muted autoplay></video>
+      <div class="frame"><i></i><i></i><i></i><i></i><div class="laser"></div></div>
+      <div class="hint" id="hint">將 QR Code 對準框內</div>
+      <div class="overlay" id="startOv">
+        <div style="font-size:54px">📷</div>
+        <p>點下方按鈕開啟相機開始掃描<br>也可以從相簿選擇含 QR Code 的圖片</p>
+        <button class="big" id="startBtn">開始掃描</button>
+      </div>
+    </div>
+    <div class="zoom" id="zoomRow">🔍<input type="range" id="zoom"></div>
+    <div class="tools">
+      <button id="torchBtn" style="display:none">🔦 手電筒</button>
+      <label>🖼️ 相簿選圖<input type="file" id="fileIn" accept="image/*" hidden></label>
+      <button id="soundBtn">🔔 提示音</button>
+    </div>
+  </section>
+
+  <section class="tab" id="tabGen">
+    <div class="gen">
+      <div class="seg" id="genSeg">
+        <button class="on" data-m="text">文字/網址</button>
+        <button data-m="wifi">Wi-Fi</button>
+        <button data-m="tel">電話</button>
+        <button data-m="mail">Email</button>
+      </div>
+      <div data-f="text" class="field"><label>內容（網址、文字皆可）</label><textarea id="gText" placeholder="https://kftseng2oo1.github.io/"></textarea></div>
+      <div data-f="wifi">
+        <div class="field"><label>Wi-Fi 名稱 (SSID)</label><input id="gSsid" autocomplete="off"></div>
+        <div class="field"><label>密碼</label><input id="gPass" autocomplete="off"></div>
+        <div class="row">
+          <div class="field"><label>加密方式</label><select id="gEnc"><option value="WPA">WPA/WPA2/WPA3</option><option value="WEP">WEP</option><option value="nopass">無密碼</option></select></div>
+          <div class="field"><label>隱藏網路</label><select id="gHid"><option value="">否</option><option value="true">是</option></select></div>
+        </div>
+      </div>
+      <div data-f="tel" class="field"><label>電話號碼</label><input id="gTel" type="tel" placeholder="0912345678"></div>
+      <div data-f="mail">
+        <div class="field"><label>收件者</label><input id="gTo" type="email" autocomplete="off"></div>
+        <div class="field"><label>主旨</label><input id="gSub"></div>
+        <div class="field"><label>內文</label><textarea id="gBody"></textarea></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>容錯等級</label><select id="gEcc"><option value="L">低 L</option><option value="M" selected>中 M</option><option value="Q">較高 Q</option><option value="H">高 H</option></select></div>
+        <div class="field"><label>顏色</label><input id="gColor" type="color" value="#000000" style="height:46px;padding:4px"></div>
+      </div>
+      <div class="field"><label>圖片下方標題（可留空）</label><input id="gLabel" placeholder="例如：客廳 Wi-Fi"></div>
+      <div class="qrbox" id="qrBox"><div class="ph">輸入內容後自動產生</div></div>
+      <div class="actions">
+        <button class="pri" id="gSave">💾 儲存 / 分享圖片</button>
+        <button id="gCopy">📋 複製內容</button>
+        <button id="gTest">🔍 自我驗證</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="tab" id="tabHist">
+    <div class="tools" style="justify-content:flex-end">
+      <button id="clearHist" style="flex:0 0 auto;padding:8px 14px">🗑️ 清除全部</button>
+    </div>
+    <div class="hist" id="histList"></div>
+  </section>
+</main>
+
+<nav>
+  <button class="on" data-tab="tabScan"><div>📷</div>掃描</button>
+  <button data-tab="tabGen"><div>✏️</div>產生</button>
+  <button data-tab="tabHist"><div>🕘</div>紀錄</button>
+</nav>
+
+<div class="sheet" id="sheet">
+  <span class="badge" id="rType">文字</span>
+  <div class="content" id="rBody"></div>
+  <div id="rWarn" class="warn"></div>
+  <div class="actions" id="rActs"></div>
+</div>
+<div class="toast" id="toast"></div>
+<canvas id="cv"></canvas><canvas id="gcv"></canvas>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const video = $('video'), cv = $('cv'), ctx = cv.getContext('2d', { willReadFrequently: true });
+const LS = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+             set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+
+let stream = null, track = null, scanning = false, facing = 'environment', lastTick = 0, torchOn = false;
+let sound = LS.get('qr_sound', true);
+let detector = null;
+if ('BarcodeDetector' in window) {
+  BarcodeDetector.getSupportedFormats?.().then(f => { if (f.includes('qr_code')) detector = new BarcodeDetector({ formats: ['qr_code'] }); }).catch(() => {});
+}
+
+/* ---------- UI helpers ---------- */
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1800); }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = 0; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  toast('已複製 ✓');
+}
+let actx = null;
+function beep() {
+  if (navigator.vibrate) navigator.vibrate(80);
+  if (!sound) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = 1320; o.type = 'sine';
+    g.gain.setValueAtTime(.25, actx.currentTime); g.gain.exponentialRampToValueAtTime(.001, actx.currentTime + .15);
+    o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + .16);
+  } catch {}
+}
+function renderSound() { $('soundBtn').textContent = sound ? '🔔 提示音' : '🔕 靜音'; }
+$('soundBtn').onclick = () => { sound = !sound; LS.set('qr_sound', sound); renderSound(); };
+renderSound();
+
+/* ---------- camera ---------- */
+async function startCam() {
+  stopCam();
+  if (!navigator.mediaDevices?.getUserMedia) {
+    $('startOv').querySelector('p').innerHTML = '此瀏覽器無法使用相機<br>請改用 Safari / Chrome 開啟，或用「相簿選圖」';
+    return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } }
+    });
+  } catch (e) {
+    $('startOv').style.display = 'flex';
+    $('startOv').querySelector('p').innerHTML = (e.name === 'NotAllowedError'
+      ? '相機權限被拒絕<br>請到「設定 → Safari → 相機」允許後重試'
+      : '無法開啟相機：' + esc(e.message || e.name)) + '<br>仍可使用「相簿選圖」';
+    $('startBtn').textContent = '重試';
+    return;
+  }
+  video.srcObject = stream;
+  video.setAttribute('playsinline', ''); // iOS
+  await video.play().catch(() => {});
+  $('startOv').style.display = 'none';
+  track = stream.getVideoTracks()[0];
+  setupCaps();
+  scanning = true;
+  requestAnimationFrame(loop);
+}
+function stopCam() {
+  scanning = false;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; track = null; torchOn = false;
+}
+function setupCaps() {
+  const caps = track?.getCapabilities?.() || {};
+  $('torchBtn').style.display = caps.torch ? '' : 'none';
+  $('torchBtn').classList.remove('on');
+  const z = $('zoom');
+  if (caps.zoom && caps.zoom.max > caps.zoom.min) {
+    z.min = caps.zoom.min; z.max = Math.min(caps.zoom.max, caps.zoom.min * 8); z.step = caps.zoom.step || .1;
+    z.value = track.getSettings().zoom || caps.zoom.min;
+    $('zoomRow').style.display = 'flex';
+  } else $('zoomRow').style.display = 'none';
+}
+$('zoom').oninput = e => track?.applyConstraints({ advanced: [{ zoom: +e.target.value }] }).catch(() => {});
+$('torchBtn').onclick = async () => {
+  if (!track) return;
+  torchOn = !torchOn;
+  try { await track.applyConstraints({ advanced: [{ torch: torchOn }] }); $('torchBtn').classList.toggle('on', torchOn); }
+  catch { torchOn = false; toast('此裝置不支援手電筒'); }
+};
+$('switchCam').onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; startCam(); };
+$('startBtn').onclick = startCam;
+
+/* ---------- decode ---------- */
+async function decodeSource(src, w, h, thorough) {
+  if (detector) {
+    try { const r = await detector.detect(src); if (r.length) return r[0].rawValue; } catch {}
+  }
+  if (!window.jsQR) return null;
+  const scale = Math.min(1, (thorough ? 1400 : 720) / Math.max(w, h));
+  cv.width = Math.round(w * scale); cv.height = Math.round(h * scale);
+  ctx.drawImage(src, 0, 0, cv.width, cv.height);
+  const img = ctx.getImageData(0, 0, cv.width, cv.height);
+  const r = jsQR(img.data, img.width, img.height, { inversionAttempts: thorough ? 'attemptBoth' : 'dontInvert' });
+  return r ? r.data : null;
+}
+async function loop(ts) {
+  if (!scanning) return;
+  if (ts - lastTick > 120 && video.readyState >= 2 && video.videoWidth) {
+    lastTick = ts;
+    const v = await decodeSource(video, video.videoWidth, video.videoHeight, false);
+    if (v && scanning) { onResult(v); return; }
+  }
+  requestAnimationFrame(loop);
+}
+$('fileIn').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  const url = URL.createObjectURL(f);
+  const img = new Image();
+  img.onload = async () => {
+    const v = await decodeSource(img, img.naturalWidth, img.naturalHeight, true);
+    URL.revokeObjectURL(url);
+    if (v) { scanning = false; onResult(v); } else toast('圖片中找不到 QR Code');
+  };
+  img.onerror = () => toast('無法讀取這張圖片');
+  img.src = url;
+};
+
+/* ---------- parse ---------- */
+function parseWifi(s) {
+  const out = {}; const body = s.slice(5);
+  const re = /([TSPH]):((?:\\.|[^;])*);/g; let m;
+  while ((m = re.exec(body))) out[m[1]] = m[2].replace(/\\(.)/g, '$1');
+  return out;
+}
+function classify(v) {
+  const t = v.trim();
+  if (/^https?:\/\//i.test(t)) return { type: 'url', label: '網址' };
+  if (/^WIFI:/i.test(t)) return { type: 'wifi', label: 'Wi-Fi' };
+  if (/^tel:/i.test(t)) return { type: 'tel', label: '電話' };
+  if (/^(mailto:|MATMSG:)/i.test(t)) return { type: 'mail', label: 'Email' };
+  if (/^(smsto?:)/i.test(t)) return { type: 'sms', label: '簡訊' };
+  if (/^BEGIN:VCARD/i.test(t)) return { type: 'vcard', label: '名片' };
+  if (/^MECARD:/i.test(t)) return { type: 'vcard', label: '名片' };
+  if (/^geo:/i.test(t)) return { type: 'geo', label: '地點' };
+  if (/^BEGIN:VEVENT|BEGIN:VCALENDAR/i.test(t)) return { type: 'event', label: '行事曆' };
+  if (/^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(t)) return { type: 'url', label: '網址', fix: 'https://' + t };
+  return { type: 'text', label: '文字' };
+}
+
+/* ---------- result ---------- */
+function onResult(v, fromHist) {
+  scanning = false;
+  if (!fromHist) { beep(); saveHist(v); }
+  const c = classify(v);
+  $('rType').textContent = c.label;
+  const body = $('rBody'), acts = $('rActs'), warn = $('rWarn');
+  warn.textContent = ''; acts.innerHTML = '';
+  const btn = (txt, fn, cls) => { const b = document.createElement('button'); b.textContent = txt; if (cls) b.className = cls; b.onclick = fn; acts.appendChild(b); };
+  const link = (txt, href, cls) => { const a = document.createElement('a'); a.textContent = txt; a.href = href; if (cls) a.className = cls; if (/^https?:/.test(href)) { a.target = '_blank'; a.rel = 'noopener'; } acts.appendChild(a); };
+
+  if (c.type === 'wifi') {
+    const w = parseWifi(v);
+    body.innerHTML = `<div class="kv"><b>名稱</b><span>${esc(w.S || '')}</span><b>密碼</b><span>${esc(w.P || '（無）')}</span><b>加密</b><span>${esc(w.T || 'nopass')}</span>${w.H === 'true' ? '<b>隱藏</b><span>是</span>' : ''}</div>`;
+    if (w.P) btn('📋 複製密碼', () => copy(w.P), 'pri');
+    btn('複製名稱', () => copy(w.S || ''));
+    btn('複製原文', () => copy(v));
+    warn.textContent = 'iPhone 網頁無法直接連線 Wi-Fi，請複製密碼後到「設定 → Wi-Fi」貼上。';
+  } else {
+    body.textContent = v;
+    const href = c.fix || v.trim();
+    if (c.type === 'url') {
+      try {
+        const u = new URL(href);
+        if (/^(bit\.ly|reurl\.cc|tinyurl\.com|ppt\.cc|lihi\d?\.cc|t\.co|goo\.gl)$/i.test(u.hostname)) warn.textContent = '⚠️ 這是短網址，點開前請確認來源可信。';
+        else if (u.protocol === 'http:') warn.textContent = '⚠️ 非加密連線（http），請留意輸入個資。';
+        link('🌐 開啟網址', href, 'pri');
+      } catch { }
+    } else if (c.type === 'tel') link('📞 撥打電話', v.trim(), 'pri');
+    else if (c.type === 'mail') {
+      let h = v.trim();
+      if (/^MATMSG:/i.test(h)) { const to = (h.match(/TO:([^;]*)/i) || [])[1] || ''; const su = (h.match(/SUB:([^;]*)/i) || [])[1] || ''; const bd = (h.match(/BODY:([^;]*)/i) || [])[1] || ''; h = `mailto:${to}?subject=${encodeURIComponent(su)}&body=${encodeURIComponent(bd)}`; }
+      link('✉️ 寫信', h, 'pri');
+    } else if (c.type === 'sms') {
+      const m = v.trim().match(/^smsto?:([^:]*):?(.*)$/i) || [];
+      link('💬 傳簡訊', `sms:${m[1] || ''}${m[2] ? '&body=' + encodeURIComponent(m[2]) : ''}`, 'pri');
+    } else if (c.type === 'geo') {
+      const m = v.trim().match(/^geo:([-\d.]+),([-\d.]+)/i);
+      if (m) link('🗺️ 開啟地圖', `https://maps.google.com/?q=${m[1]},${m[2]}`, 'pri');
+    } else if (c.type === 'vcard' || c.type === 'event') {
+      btn(c.type === 'vcard' ? '👤 加入聯絡人' : '📅 加入行事曆', () => {
+        const blob = new Blob([v], { type: c.type === 'vcard' ? 'text/vcard' : 'text/calendar' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+        a.download = c.type === 'vcard' ? 'contact.vcf' : 'event.ics'; a.click();
+      }, 'pri');
+    } else if (navigator.share) {
+      btn('📤 分享', () => navigator.share({ text: v }).catch(() => {}), 'pri');
+    }
+    if (c.type === 'text' && /^\s*[\w.+-]+@[\w-]+\.[\w.]+\s*$/.test(v)) link('✉️ 寫信', 'mailto:' + v.trim());
+    btn('📋 複製', () => copy(v));
+  }
+  btn(fromHist ? '關閉' : '📷 繼續掃描', closeSheet);
+  $('sheet').classList.add('show');
+}
+function closeSheet() {
+  $('sheet').classList.remove('show');
+  if (stream && $('tabScan').classList.contains('on')) { scanning = true; setTimeout(() => requestAnimationFrame(loop), 600); }
+}
+
+/* ---------- history ---------- */
+function saveHist(v) {
+  let h = LS.get('qr_hist', []);
+  h = h.filter(x => x.v !== v);
+  h.unshift({ v, t: Date.now() });
+  LS.set('qr_hist', h.slice(0, 200));
+}
+function renderHist() {
+  const h = LS.get('qr_hist', []), el = $('histList');
+  if (!h.length) { el.innerHTML = '<div class="empty">還沒有掃描紀錄</div>'; return; }
+  el.innerHTML = h.map((x, i) => {
+    const d = new Date(x.t);
+    return `<div class="item" data-i="${i}"><div class="t"><span>${classify(x.v).label}</span><span>${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}</span></div><div class="v">${esc(x.v)}</div></div>`;
+  }).join('');
+}
+$('histList').onclick = e => {
+  const it = e.target.closest('.item'); if (!it) return;
+  onResult(LS.get('qr_hist', [])[+it.dataset.i].v, true);
+};
+$('clearHist').onclick = () => { if (confirm('確定清除所有掃描紀錄？')) { LS.set('qr_hist', []); renderHist(); } };
+
+/* ---------- tabs & lifecycle ---------- */
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === b.dataset.tab));
+  $('sheet').classList.remove('show');
+  if (b.dataset.tab !== 'tabScan') scanning = false;
+  if (b.dataset.tab === 'tabHist') renderHist();
+  else if (b.dataset.tab === 'tabScan' && stream) { scanning = true; requestAnimationFrame(loop); }
+});
+
+/* ---------- generator ---------- */
+let gMode = 'text', gTimer = null, gPayload = '';
+const gcv = $('gcv'), gctx = gcv.getContext('2d', { willReadFrequently: true });
+const wEsc = s => s.replace(/([\\;,:"])/g, '\\$1');
+function showFields() {
+  document.querySelectorAll('#genSeg button').forEach(b => b.classList.toggle('on', b.dataset.m === gMode));
+  document.querySelectorAll('[data-f]').forEach(f => f.style.display = f.dataset.f === gMode ? '' : 'none');
+}
+function buildPayload() {
+  const v = id => $(id).value;
+  if (gMode === 'text') return v('gText').trim();
+  if (gMode === 'wifi') {
+    if (!v('gSsid')) return '';
+    const enc = v('gEnc');
+    return `WIFI:T:${enc};S:${wEsc(v('gSsid'))};${enc !== 'nopass' ? 'P:' + wEsc(v('gPass')) + ';' : ''}${v('gHid') ? 'H:true;' : ''};`;
+  }
+  if (gMode === 'tel') return v('gTel').trim() ? 'tel:' + v('gTel').replace(/[^\d+]/g, '') : '';
+  if (gMode === 'mail') {
+    if (!v('gTo').trim()) return '';
+    const q = [];
+    if (v('gSub')) q.push('subject=' + encodeURIComponent(v('gSub')));
+    if (v('gBody')) q.push('body=' + encodeURIComponent(v('gBody')));
+    return 'mailto:' + v('gTo').trim() + (q.length ? '?' + q.join('&') : '');
+  }
+  return '';
+}
+function renderQR() {
+  gPayload = buildPayload();
+  const box = $('qrBox');
+  if (!gPayload) { box.innerHTML = '<div class="ph">輸入內容後自動產生</div>'; return; }
+  if (!window.qrcode) { box.innerHTML = '<div class="ph">產生器載入失敗，請檢查網路後重新整理</div>'; return; }
+  let qr;
+  try {
+    qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+    qr = qrcode(0, $('gEcc').value); qr.addData(gPayload, 'Byte'); qr.make();
+  } catch { box.innerHTML = '<div class="ph">內容太長，請縮短或降低容錯等級</div>'; return; }
+  const n = qr.getModuleCount(), quiet = 4, cell = Math.max(4, Math.floor(1000 / (n + quiet * 2)));
+  const size = (n + quiet * 2) * cell, label = $('gLabel').value.trim();
+  const labelH = label ? Math.round(cell * 6) : 0;
+  gcv.width = size; gcv.height = size + labelH;
+  gctx.fillStyle = '#fff'; gctx.fillRect(0, 0, gcv.width, gcv.height);
+  gctx.fillStyle = $('gColor').value;
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++)
+    if (qr.isDark(r, c)) gctx.fillRect((c + quiet) * cell, (r + quiet) * cell, cell, cell);
+  if (label) {
+    gctx.font = `bold ${Math.round(cell * 3)}px -apple-system,"PingFang TC","Noto Sans TC",sans-serif`;
+    gctx.textAlign = 'center'; gctx.textBaseline = 'middle';
+    gctx.fillText(label, size / 2, size + labelH / 2 - cell, size - cell * 4);
+  }
+  const lum = parseInt($('gColor').value.slice(1), 16);
+  const light = ((lum >> 16) * .299 + ((lum >> 8) & 255) * .587 + (lum & 255) * .114) > 150;
+  box.innerHTML = `<img alt="QR Code" src="${gcv.toDataURL('image/png')}"><div class="cap">${light ? '⚠️ 顏色太淺可能掃不到，建議用深色' : `版本 ${(n - 17) / 4}・${n}×${n}・長按圖片也可儲存`}</div>`;
+}
+$('genSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; gMode = b.dataset.m; showFields(); renderQR(); };
+$('tabGen').addEventListener('input', () => { clearTimeout(gTimer); gTimer = setTimeout(renderQR, 150); });
+$('tabGen').addEventListener('change', renderQR);
+$('gCopy').onclick = () => gPayload ? copy(gPayload) : toast('請先輸入內容');
+$('gSave').onclick = async () => {
+  if (!gPayload) return toast('請先輸入內容');
+  const name = 'qrcode-' + Date.now() + '.png';
+  const blob = await new Promise(r => gcv.toBlob(r, 'image/png'));
+  const file = new File([blob], name, { type: 'image/png' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'QR Code' }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+};
+$('gTest').onclick = () => {
+  if (!gPayload || !window.jsQR) return toast('請先輸入內容');
+  const img = gctx.getImageData(0, 0, gcv.width, gcv.height);
+  const r = jsQR(img.data, img.width, img.height);
+  toast(r && r.data === gPayload ? '✅ 可正確掃描' : '❌ 掃描失敗，請改用深色或提高容錯');
+};
+showFields();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (stream) { stopCam(); $('startOv').style.display = 'flex'; $('startBtn').textContent = '繼續掃描'; } }
+});
+
+/* ---------- PWA service worker ---------- */
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+})();
+</script>
+</body>
+</html>
